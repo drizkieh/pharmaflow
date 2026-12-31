@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmaFlow - Pharmacy Procurement & Purchase Management</title>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#0F9D9A',
+                        primaryHover: '#0b7e7b',
+                        secondary: '#2563EB',
+                        textMain: '#0F172A',
+                        textMuted: '#64748B',
+                        bgMain: '#F8FAFC',
+                        bgCard: '#FFFFFF',
+                        borderLight: '#E2E8F0',
+                        success: '#16A34A',
+                        warning: '#D97706',
+                        danger: '#DC2626'
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Custom CSS -->
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; color: #0F172A; }
+        .hide { display: none !important; }
+        .view-section { display: none; }
+        .view-section.active { display: block; }
+        
+        /* Sidebar transition */
+        #sidebar { transition: transform 0.3s ease-in-out; }
+        @media (max-width: 1024px) {
+            #sidebar { transform: translateX(-100%); }
+            #sidebar.open { transform: translateX(0); }
+        }
+        
+        /* Table sticky header */
+        .table-container { max-height: 60vh; overflow-y: auto; }
+        .table-container thead th { position: sticky; top: 0; background-color: #f8fafc; z-index: 10; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
+        
+        /* Subtle scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Print Styling for Surat Pesanan (SP) & Reports */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 15mm;
+            }
+            body, html {
+                height: auto !important;
+                overflow: visible !important;
+                background: white !important;
+                color: black !important;
+            }
+            #sidebar,
+            header,
+            #main-content,
+            #toast-container,
+            #mobile-overlay,
+            .no-print,
+            button {
+                display: none !important;
+            }
+            #modal-container {
+                position: static !important;
+                background: transparent !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+                display: block !important;
+                z-index: auto !important;
+            }
+            #modal-content {
+                max-width: 100% !important;
+                max-height: none !important;
+                overflow: visible !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                transform: none !important;
+                background: white !important;
+            }
+            #printable-po {
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                display: block !important;
+            }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+
+    <!-- SheetJS for Excel Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="flex h-screen overflow-hidden text-textMain antialiased">
+
+    <!-- Mobile Sidebar Overlay -->
+    <div id="mobile-overlay" class="fixed inset-0 bg-black/50 z-20 hide lg:hide" onclick="UI.toggleSidebar()"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 w-64 bg-bgCard border-r border-borderLight flex flex-col z-30 shadow-lg lg:shadow-none">
+        <div class="h-16 flex items-center px-6 border-b border-borderLight">
+            <i data-lucide="cross" class="text-primary mr-2"></i>
+            <span class="text-xl font-bold tracking-tight text-primary">Pharma<span class="text-textMain">Flow</span></span>
+        </div>
+        
+        <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+            <!-- Navigation items injected by JS -->
+            <div id="nav-container"></div>
+        </nav>
+        
+        <div class="p-4 border-t border-borderLight" id="sidebar-user-container">
+            <!-- Dynamic profile template injected via JS -->
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-full relative overflow-hidden">
+        
+        <!-- Topbar -->
+        <header class="h-16 bg-bgCard border-b border-borderLight flex items-center justify-between px-4 lg:px-8 z-10 shrink-0">
+            <div class="flex items-center">
+                <button onclick="UI.toggleSidebar()" class="p-2 mr-2 rounded-md hover:bg-slate-100 lg:hidden text-textMuted">
+                    <i data-lucide="menu"></i>
+                </button>
+                <h1 id="topbar-title" class="text-xl font-semibold hidden md:block">Dashboard</h1>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <div class="relative hidden md:block">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textMuted"></i>
+                    <input type="text" placeholder="Global search..." class="pl-9 pr-4 py-2 border border-borderLight rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary w-64 bg-slate-50">
+                </div>
+                <button class="p-2 rounded-md hover:bg-slate-100 text-textMuted relative">
+                    <i data-lucide="bell"></i>
+                    <span class="absolute top-1 right-1 w-2 h-2 bg-danger rounded-full border-2 border-white"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Content Area -->
+        <div id="main-content" class="flex-1 overflow-y-auto p-4 lg:p-8">
+            
+            <!-- VIEW: DASHBOARD -->
+            <section id="view-dashboard" class="view-section active space-y-6">
+                <!-- Injected dynamically by App.renderDashboard() -->
+            </section>
+
+            <!-- VIEW: PR LIST -->
+            <section id="view-pr-list" class="view-section space-y-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold">Purchase Requests</h2>
+                        <p class="text-textMuted text-sm mt-1">Manage all your purchase requests.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="ExportService.exportToExcel()" class="px-4 py-2 bg-white border border-borderLight text-textMain rounded-md hover:bg-slate-50 flex items-center gap-2 text-sm font-medium shadow-sm transition-colors">
+                            <i data-lucide="download" class="w-4 h-4"></i> Export
+                        </button>
+                        <button onclick="App.navigate('pr-create')" class="px-4 py-2 bg-primary text-white rounded-md hover:bg-primaryHover flex items-center gap-2 text-sm font-medium shadow-sm transition-colors">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Create New PR
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filters -->
+                <div class="bg-bgCard border border-borderLight rounded-xl p-4 shadow-sm">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-textMuted mb-1">Search</label>
+                            <div class="relative">
+                                <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textMuted"></i>
+                                <input type="text" id="filter-search" placeholder="PR Number, Supplier..." class="w-full pl-9 pr-3 py-2 border border-borderLight rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-textMuted mb-1">Status</label>
+                            <select id="filter-status" class="w-full px-3 py-2 border border-borderLight rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary bg-white">
+                                <option value="">All Status</option>
+                                <option value="Draft">Draft</option>
+                                <option value="Pending Approval">Pending Approval</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-textMuted mb-1">Category</label>
+                            <select id="filter-category" class="w-full px-3 py-2 border border-borderLight rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary bg-white">
+                                <option value="">All Categories</option>
+                                <option value="Obat Reguler">Obat Reguler</option>
+                                <option value="OOT / Obat Keras">OOT / Obat Keras</option>
+                                <option value="Narkotika">Narkotika</option>
+                                <option value="Alkes">Alkes</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end gap-2">
+                            <button onclick="App.applyFilters()" class="flex-1 px-4 py-2 bg-slate-100 border border-borderLight text-textMain rounded-md hover:bg-slate-200 text-sm font-medium transition-colors">
+                                Filter
+                            </button>
+                            <button onclick="App.clearFilters()" class="px-3 py-2 text-textMuted hover:text-textMain text-sm transition-colors" title="Clear Filters">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PR Table -->
+                <div class="bg-bgCard border border-borderLight rounded-xl shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto table-container">
+                        <table class="w-full text-left text-sm whitespace-nowrap">
+                            <thead class="text-textMuted bg-slate-50 uppercase text-xs">
+                                <tr>
+                                    <th class="px-6 py-4 font-medium">PR Number</th>
+                                    <th class="px-6 py-4 font-medium">Date</th>
+                                    <th class="px-6 py-4 font-medium">Requester</th>
+                                    <th class="px-6 py-4 font-medium">Supplier</th>
+                                    <th class="px-6 py-4 font-medium">Category</th>
+                                    <th class="px-6 py-4 font-medium text-right">Items</th>
+                                    <th class="px-6 py-4 font-medium text-right">Total Value</th>
+                                    <th class="px-6 py-4 font-medium text-center">Status</th>
+                                    <th class="px-6 py-4 font-medium text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pr-table-body" class="divide-y divide-borderLight">
+                                <!-- Injected via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="pr-list-empty" class="p-12 text-center hide">
+                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-100 text-slate-400 mb-4">
+                            <i data-lucide="file-x" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="text-lg font-medium text-textMain mb-1">No Purchase Requests found</h3>
+                        <p class="text-textMuted text-sm mb-4">Try adjusting your filters or create a new request.</p>
+                        <button onclick="App.navigate('pr-create')" class="px-4 py-2 bg-primary text-white rounded-md hover:bg-primaryHover inline-flex items-center gap-2 text-sm font-medium transition-colors">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Create New PR
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: PR CREATE / EDIT -->
+            <section id="view-pr-form" class="view-section pb-24">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: PR DETAIL -->
+            <section id="view-pr-detail" class="view-section pb-24">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: PO LIST -->
+            <section id="view-po-list" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: PO CREATE / EDIT -->
+            <section id="view-po-form" class="view-section pb-24">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: PO DETAIL -->
+            <section id="view-po-detail" class="view-section pb-24">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: GR LIST -->
+            <section id="view-gr-list" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: GR CREATE -->
+            <section id="view-gr-form" class="view-section pb-24">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: GR DETAIL -->
+            <section id="view-gr-detail" class="view-section pb-24">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: STOCK OVERVIEW -->
+            <section id="view-inv-stock" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: STOCK MOVEMENT -->
+            <section id="view-inv-move" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: EXPIRY MONITORING -->
+            <section id="view-inv-exp" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: SUPPLIER MASTER -->
+            <section id="view-master-supp" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: PRODUCT MASTER -->
+            <section id="view-master-prod" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: INVOICES & DEBT -->
+            <section id="view-fin-inv" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: USERS & ROLES -->
+            <section id="view-sys-users" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: SETTINGS & BACKUP -->
+            <section id="view-sys-set" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: POS KASIR PENJUALAN PASIEN -->
+            <section id="view-pos-cashier" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+            <!-- VIEW: POS RIWAYAT PENJUALAN -->
+            <section id="view-pos-history" class="view-section space-y-6">
+                <!-- Content injected by JS -->
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Global Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center p-4">
+        <!-- Content will be injected dynamically via JS -->
+    </div>
+
+    <!-- Global Modal Container -->
+    <div id="modal-container" class="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-200">
+        <!-- Modal injected via JS -->
+    </div>
+
+    <!-- Application Scripts -->
+    <script src="js/utils.js?v=1.2"></script>
+    <script src="js/data.js?v=1.2"></script>
+    <script src="js/storage.js?v=1.2"></script>
+    <script src="js/service.js?v=1.2"></script>
+    <script src="js/procurement.js?v=1.2"></script>
+    <script src="js/inventory.js?v=1.2"></script>
+    <script src="js/master.js?v=1.2"></script>
+    <script src="js/finance.js?v=1.2"></script>
+    <script src="js/pos.js?v=1.2"></script>
+    <script src="js/ui.js?v=1.2"></script>
+    <script src="js/app.js?v=1.2"></script>
+</body>
+</html>
